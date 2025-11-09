@@ -18,5 +18,9 @@ Rails.application.routes.draw do
     end
   end
 
+  namespace :short_urls do
+    get :analytics, to: "analytics#index"
+  end
+
   get "/r/:short_code", to: "redirects#show", as: :redirect_short_url
 end
