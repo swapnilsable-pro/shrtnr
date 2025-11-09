@@ -8,5 +8,9 @@ Rails.application.routes.draw do
   # Defines the root path route ("/")
   # root "posts#index"
 
-  resources :short_urls, only: :create
+  resources :short_urls, only: :create do
+    collection do
+      post :batch
+    end
+  end
 end
