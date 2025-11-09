@@ -8,9 +8,15 @@ Rails.application.routes.draw do
   # Defines the root path route ("/")
   # root "posts#index"
 
-  resources :short_urls, only: :create do
+  resources :short_urls, param: :short_code, only: :create do
     collection do
       post :batch
     end
+
+    member do
+      patch :deactivate
+    end
   end
+
+  get "/r/:short_code", to: "redirects#show", as: :redirect_short_url
 end

@@ -5,6 +5,8 @@ class ShortUrl < ApplicationRecord
   SHORT_CODE_LENGTH = 8
   MAX_SHORT_CODE_ATTEMPTS = 10
 
+  has_many :click_events, dependent: :destroy
+
   scope :active, -> { where(active: true) }
 
   validates :original_url, presence: true
@@ -15,10 +17,22 @@ class ShortUrl < ApplicationRecord
   before_validation :normalize_original_url
   before_validation :assign_short_code, on: :create
 
+  def deactivate
+    return true unless active?
+
+    self.active = false
+    self.deactivated_at = Time.current
+    save
+  end
+
+  def track_click!(timestamp: Time.current)
+    click_events.create!(clicked_at: timestamp)
+  end
+
   private
 
   def normalize_original_url
-    self.original_url = original_url.strip
+    self.original_url = original_url&.strip
   end
 
   def assign_short_code

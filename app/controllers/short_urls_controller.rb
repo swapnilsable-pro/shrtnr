@@ -1,12 +1,9 @@
 class ShortUrlsController < ApplicationController
-  def create
-    short_url = ShortUrl.new(short_url_params)
+  rescue_from ActiveRecord::RecordNotFound, with: :render_short_url_not_found
 
-    if short_url.save
-      render json: { data: serialize_short_url(short_url) }, status: :created
-    else
-      render json: { errors: short_url.errors.to_hash(true) }, status: :unprocessable_entity
-    end
+  def create
+    result = ShortUrls::Create.call(creation_attributes)
+    render_result(result, success_status: :created)
   end
 
   def batch
@@ -17,21 +14,23 @@ class ShortUrlsController < ApplicationController
       return
     end
 
-    results = urls.map { |original_url| build_batch_result(original_url) }
-    status = results.all? { |result| result[:status] == "created" } ? :created : :ok
+    results = ShortUrls::BatchCreate.call(urls: urls)
+    payload = results.map { |result| serialize_batch_result(result) }
+    status = results.all?(&:success?) ? :created : :ok
 
-    render json: { data: results }, status: status
+    render json: { data: payload }, status: status
   rescue ActionController::ParameterMissing => e
     render json: { errors: { e.param => ["is required"] } }, status: :unprocessable_entity
   rescue ActionController::BadRequest => e
     render json: { errors: { urls: [e.message] } }, status: :bad_request
   end
 
-  private
-
-  def short_url_params
-    params.require(:short_url).permit(:original_url)
+  def deactivate
+    result = ShortUrls::Deactivate.call(short_code: params[:short_code])
+    render_result(result, success_status: :ok)
   end
+
+  private
 
   def normalized_batch_urls
     urls = params.require(:urls)
@@ -42,29 +41,46 @@ class ShortUrlsController < ApplicationController
     urls.map { |url| url.to_s.strip }.reject(&:blank?)
   end
 
-  def build_batch_result(original_url)
-    short_url = ShortUrl.new(original_url: original_url)
+  def serialized_short_url(short_url)
+    ShortUrlSerializer.new(short_url, base_url: request.base_url).as_json
+  end
 
-    if short_url.save
-      { original_url: original_url, status: "created", data: serialize_short_url(short_url) }
+  def serialize_batch_result(result)
+    base = {
+      original_url: input_original_url(result) || result.record.original_url,
+      status: result.success? ? "created" : "error"
+    }
+
+    if result.success?
+      base.merge(data: serialized_short_url(result.record))
     else
-      { original_url: original_url, status: "error", errors: short_url.errors.to_hash(true) }
+      base.merge(errors: result.errors.to_hash(true))
     end
   end
 
-  def serialize_short_url(short_url)
-    {
-      id: short_url.id,
-      original_url: short_url.original_url,
-      short_code: short_url.short_code,
-      short_url: build_short_url(short_url),
-      active: short_url.active,
-      created_at: short_url.created_at,
-      updated_at: short_url.updated_at
-    }
+  def render_result(result, success_status:)
+    if result.success?
+      render json: { data: serialized_short_url(result.record) }, status: success_status
+    else
+      render json: { errors: result.errors.to_hash(true) }, status: :unprocessable_entity
+    end
   end
 
-  def build_short_url(short_url)
-    File.join(request.base_url, short_url.short_code)
+  def short_url_params
+    params.require(:short_url).permit(:original_url)
+  end
+
+  def creation_attributes
+    short_url_params.to_h.symbolize_keys
+  end
+
+  def input_original_url(result)
+    return unless result.input.is_a?(Hash)
+
+    result.input.with_indifferent_access[:original_url]
+  end
+
+  def render_short_url_not_found
+    render json: { errors: { short_url: ["not found"] } }, status: :not_found
   end
 end
