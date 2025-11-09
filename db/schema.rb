@@ -10,8 +10,17 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 0) do
+ActiveRecord::Schema[8.1].define(version: 2025_11_09_124700) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
+  create_table "short_urls", force: :cascade do |t|
+    t.boolean "active", default: true, null: false
+    t.datetime "created_at", null: false
+    t.text "original_url", null: false
+    t.string "short_code", limit: 32, null: false
+    t.datetime "updated_at", null: false
+    t.index ["original_url"], name: "index_short_urls_on_active_original_url", unique: true, where: "active"
+    t.index ["short_code"], name: "index_short_urls_on_short_code", unique: true
+  end
 end
